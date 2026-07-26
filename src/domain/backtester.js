@@ -7,6 +7,7 @@
 import { STRATEGY_TEMPLATES, mergeParams } from './strategy.js';
 
 const STARTING_EQUITY = 10_000;
+const POSITION_SIZE_PCT = 0.95;
 const SLIPPAGE_PCT = 0.0005;   // 0.05% slippage
 const COMMISSION_PCT = 0.001;  // 0.1% commission (taker)
 
@@ -45,8 +46,8 @@ export function runBacktest(strategy, features) {
     if (position) {
       const exit = checkExit(position, f);
       if (exit) {
-        const rawPnl = calcPnl(position, exit);
-        const exitCost = Math.abs(exit.price) * (SLIPPAGE_PCT + COMMISSION_PCT);
+        const rawPnl = calcPnl(position, exit, position.positionSize);
+        const exitCost = equity * (SLIPPAGE_PCT + COMMISSION_PCT) * POSITION_SIZE_PCT;
         const pnl = rawPnl - exitCost;
         equity += pnl;
         trades.push({
@@ -86,6 +87,9 @@ export function runBacktest(strategy, features) {
           ? f.close + tpDistance
           : f.close - tpDistance;
 
+        const positionSize = equity * POSITION_SIZE_PCT;
+        const entryCost = positionSize * (SLIPPAGE_PCT + COMMISSION_PCT);
+
         position = {
           side: signal.side,
           entry: f.close,
@@ -95,15 +99,17 @@ export function runBacktest(strategy, features) {
           tp: tpPrice,
           trailing: null,
           trailingActive: !!fullParams.trailingStopPct,
+          positionSize,
         };
+        equity -= entryCost;
       }
     }
   }
 
   if (position) {
     const lastF = features[features.length - 1];
-    const rawPnl = calcPnl(position, { price: lastF.close, reason: 'eod' });
-    const exitCost = Math.abs(lastF.close) * (SLIPPAGE_PCT + COMMISSION_PCT);
+    const rawPnl = calcPnl(position, { price: lastF.close, reason: 'eod' }, position.positionSize);
+    const exitCost = equity * (SLIPPAGE_PCT + COMMISSION_PCT) * POSITION_SIZE_PCT;
     const pnl = rawPnl - exitCost;
     equity += pnl;
     trades.push({
@@ -250,11 +256,10 @@ function checkExit(position, f) {
   return null;
 }
 
-function calcPnl(position, exit) {
-  const size = 1.0;
+function calcPnl(position, exit, size) {
   if (position.side === 'long') {
-    return (exit.price - position.entry) / position.entry * size * 100;
+    return ((exit.price - position.entry) / position.entry) * size;
   } else {
-    return (position.entry - exit.price) / position.entry * size * 100;
+    return ((position.entry - exit.price) / position.entry) * size;
   }
 }

@@ -218,7 +218,6 @@
         updateStats(d.stats);
       }
     }
-    }
 
     function updateStats(s) {
       document.getElementById('trades').textContent = s.totalTrades || 0;
@@ -351,14 +350,18 @@
 
     async function refresh() {
       try {
-        const results = await Promise.all([
+        const results = await Promise.allSettled([
           api('/api/system/status'),
           api('/api/health'),
           api('/api/trading/status'),
           api('/api/trading/balance'),
           api('/api/trading/positions')
         ]);
-        const s = results[0], h = results[1], ts = results[2], bal = results[3], pos = results[4];
+        const s = results[0].status === 'fulfilled' ? results[0].value : null;
+        const h = results[1].status === 'fulfilled' ? results[1].value : null;
+        const ts = results[2].status === 'fulfilled' ? results[2].value : null;
+        const bal = results[3].status === 'fulfilled' ? results[3].value : null;
+        const pos = results[4].status === 'fulfilled' ? results[4].value : null;
 
         if (s && s.cpu) {
           document.getElementById('cpu').textContent = (s.cpu[0]||0).toFixed(2);
@@ -393,11 +396,11 @@
             }
           }
         }
-        if (bal && bal[0]) {
+        if (Array.isArray(bal) && bal[0]) {
           document.getElementById('bal').textContent = '$' + Number(bal[0].totalEquity || 0).toFixed(2);
         }
-        if (pos && pos.list && pos.list.length > 0) {
-          const p = pos.list[0];
+        if (Array.isArray(pos) && pos.length > 0) {
+          const p = pos[0];
           document.getElementById('posSym').textContent = p.symbol || '--';
           document.getElementById('posSide').textContent = p.side || '--';
           document.getElementById('posSide').className = 'v ' + (p.side === 'Buy' ? 'gr' : 'rd');

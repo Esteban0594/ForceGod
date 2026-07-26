@@ -175,8 +175,9 @@ export class TradingEngine {
         for (const tf of timeframes) {
           if (this.stopRequested) break;
           const featureCount = await queryOne('SELECT COUNT(*) as c FROM features WHERE symbol = $1 AND timeframe = $2', [symbol, tf]);
-          if ((featureCount?.c || 0) < 600) {
-            term(`  ⚠ Skipping ${symbol} ${tf}: only ${featureCount?.c || 0} bars (need 600+)`, 'warn');
+          const MIN_BARS = 625;
+          if ((featureCount?.c || 0) < MIN_BARS) {
+            term(`  ⚠ Skipping ${symbol} ${tf}: only ${featureCount?.c || 0} bars (need ${MIN_BARS}+)`, 'warn');
             resStep += templates.length;
             continue;
           }
@@ -225,7 +226,7 @@ export class TradingEngine {
       // ===== PHASE 4: MONTE CARLO VALIDATION =====
       this.pipeline = { phase: 'validate', progress: 0, detail: 'Monte Carlo validation...' };
       term('▶ PHASE 4/5: MONTE CARLO VALIDATION', 'info');
-      term('  500 simulations per strategy | Min 90% profit probability', 'info');
+      term('  50 simulations per strategy | Min 70% profit probability', 'info');
       term('', 'info');
 
       const validated = [];
@@ -275,10 +276,14 @@ export class TradingEngine {
           term(`  ${c.template} ${c.symbol} ${c.timeframe} — Score: ${c.score.toFixed(2)}`, 'info');
           this.stats.strategiesTested++;
         }
+        this.stats.bestStrategy = candidates[0] ? `${candidates[0].template} ${candidates[0].symbol}` : null;
+        this.stats.bestScore = candidates[0]?.score || 0;
       } else {
         const best = validated[0];
         term(`  Best: ${best.template} ${best.symbol} ${best.timeframe}`, 'info');
         term(`  Score: ${best.score.toFixed(2)} | WF Eff: ${(best.wfEfficiency * 100).toFixed(0)}% | MC: ${(best.monteCarlo.profitProbability * 100).toFixed(0)}%`, 'info');
+        this.stats.bestStrategy = `${best.template} ${best.symbol}`;
+        this.stats.bestScore = best.score;
 
         const wallet = await this.rest.getWalletBalance();
         const balance = Number(wallet[0]?.totalEquity || 0);
@@ -286,13 +291,10 @@ export class TradingEngine {
         broadcast({ type: 'trading', balance });
 
         if (balance > 10) {
-          await this._executeTrade(best, best.metrics, balance);
+          await this._executeTrade(best, balance);
         } else {
           term('  ⚠ Insufficient balance for trading (min $10)', 'warn');
         }
-
-        term('  Monitoring position (TP: 1% | SL: 0.5% | Max: 1h)...', 'info');
-        this._monitorPosition(best);
       }
 
       const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
@@ -367,7 +369,7 @@ export class TradingEngine {
     });
   }
 
-  async _executeTrade(strategy, metrics, balance) {
+  async _executeTrade(strategy, balance) {
     try {
       const riskAmount = balance * 0.02;
       const atrVal = 50;
@@ -375,11 +377,17 @@ export class TradingEngine {
       const qty = Math.max(0.001, (riskAmount / stopDistance).toFixed(3));
 
       const ticker = await this.rest.getTicker(strategy.symbol);
-      if (!ticker) return;
+      if (!ticker) {
+        term(`  ✗ No ticker for ${strategy.symbol}`, 'warn');
+        return;
+      }
       const price = Number(ticker.lastPrice);
-      if (!price || price <= 0) return;
+      if (!price || price <= 0) {
+        term(`  ✗ Invalid price for ${strategy.symbol}: ${ticker.lastPrice}`, 'warn');
+        return;
+      }
 
-      const side = (metrics?.totalReturn || 0) > 0 ? 'Buy' : 'Sell';
+      const side = (strategy.score || 0) > 0 ? 'Buy' : 'Sell';
 
       try { await this.rest.setLeverage(strategy.symbol, 5); } catch {}
 
@@ -395,12 +403,15 @@ export class TradingEngine {
 
       term(`  ✓ TRADE: ${side} ${qty} ${strategy.symbol} @ $${price} (${strategy.template})`, 'info');
       broadcast({ type: 'trading', trade: this.position, stats: this.stats });
+
+      term('  Monitoring position (TP: 1% | SL: 0.5% | Max: 1h)...', 'info');
+      this._monitorPosition();
     } catch (err) {
       term(`  ✗ Trade failed: ${err.message}`, 'error');
     }
   }
 
-  async _monitorPosition(strategy) {
+  async _monitorPosition() {
     if (!this.position) return;
     const maxHoldTime = 3600_000;
     const entryTime = Date.now();

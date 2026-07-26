@@ -14,14 +14,16 @@ export function initSSE() {
 
 export function broadcast(data) {
   const msg = `data: ${JSON.stringify(data)}\n\n`;
-  for (const res of sseClients) {
-    try { res.raw.write(msg); } catch { sseClients.delete(res); }
+  for (const client of sseClients) {
+    try { client.raw.write(msg); } catch { sseClients.delete(client); }
   }
 }
 
-export function addClient(req) {
-  sseClients.add(req);
-  req.raw.on('close', () => sseClients.delete(req));
+export function addClient(reply) {
+  sseClients.add(reply);
+  const cleanup = () => sseClients.delete(reply);
+  reply.raw.on('close', cleanup);
+  reply.raw.on('error', cleanup);
 }
 
 export function getClientCount() {

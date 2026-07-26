@@ -40,7 +40,7 @@ export default async function apiRoutes(app) {
     });
     reply.raw.write(`data: ${JSON.stringify({ type: 'connected', ts: new Date().toISOString() })}\n\n`);
     reply.raw.flushHeaders();
-    addClient(req);
+    addClient(reply);
   });
 
   // Health
