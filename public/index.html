@@ -95,11 +95,19 @@
         <div class="metric"><span class="l">Entry</span><span class="v" id="posEntry">--</span></div>
       </div>
       <div class="panel">
+        <h3>Walk-Forward</h3>
+        <div class="metric"><span class="l">Candidates</span><span class="v cy" id="wfoCandidates">0</span></div>
+        <div class="metric"><span class="l">Validated</span><span class="v gr" id="wfoValidated">0</span></div>
+        <div class="metric"><span class="l">WF Efficiency</span><span class="v" id="wfoEfficiency">--</span></div>
+        <div class="metric"><span class="l">Stability</span><span class="v" id="wfoStability">--</span></div>
+        <div class="metric"><span class="l">MC Probability</span><span class="v" id="wfoMC">--</span></div>
+      </div>
+      <div class="panel">
         <h3>Pipeline</h3>
         <div class="pipe-steps" id="pipeSteps">
           <div class="pipe-step" id="step-collect"><span class="icon">&#9675;</span><span class="name">Collect</span><span class="pct"></span></div>
           <div class="pipe-step" id="step-features"><span class="icon">&#9675;</span><span class="name">Features</span><span class="pct"></span></div>
-          <div class="pipe-step" id="step-research"><span class="icon">&#9675;</span><span class="name">Research</span><span class="pct"></span></div>
+          <div class="pipe-step" id="step-research"><span class="icon">&#9675;</span><span class="name">WFO</span><span class="pct"></span></div>
           <div class="pipe-step" id="step-validate"><span class="icon">&#9675;</span><span class="name">Validate</span><span class="pct"></span></div>
           <div class="pipe-step" id="step-trade"><span class="icon">&#9675;</span><span class="name">Trade</span><span class="pct"></span></div>
         </div>
@@ -107,7 +115,7 @@
     </div>
     <div class="center">
       <div class="controls">
-        <button class="btn btn-go" id="btnStart" onclick="startPipeline()">&#9654; START BRUTEFORCE</button>
+        <button class="btn btn-go" id="btnStart" onclick="startPipeline()">&#9654; START WALK-FORWARD</button>
         <button class="btn btn-stop" id="btnStop" onclick="stopPipeline()" style="display:none">&#9632; STOP</button>
         <div class="progress"><div class="fill" id="progressFill" style="width:0%"></div></div>
         <span class="progress-text" id="progressText">0%</span>
@@ -181,17 +189,19 @@
         document.getElementById('btnStart').style.display = 'none';
         document.getElementById('btnStop').style.display = '';
         document.getElementById('btnStart').disabled = false;
-        document.getElementById('btnStart').textContent = '\u25B6 START BRUTEFORCE';
+        document.getElementById('btnStart').textContent = '\u25B6 START WALK-FORWARD';
         resetPipelineUI();
       } else if (d.status === 'pipeline_complete') {
         document.getElementById('btnStart').style.display = '';
         document.getElementById('btnStop').style.display = 'none';
         document.getElementById('btnStart').disabled = false;
+        document.getElementById('btnStart').textContent = '\u25B6 START WALK-FORWARD';
         if (d.stats) updateStats(d.stats);
       } else if (d.status === 'pipeline_error' || d.status === 'stopping') {
         document.getElementById('btnStart').style.display = '';
         document.getElementById('btnStop').style.display = 'none';
         document.getElementById('btnStart').disabled = false;
+        document.getElementById('btnStart').textContent = '\u25B6 START WALK-FORWARD';
         if (d.stats) updateStats(d.stats);
       } else if (d.balance !== undefined) {
         document.getElementById('bal').textContent = '$' + Number(d.balance).toFixed(2);
@@ -207,6 +217,7 @@
       } else if (d.stats) {
         updateStats(d.stats);
       }
+    }
     }
 
     function updateStats(s) {
@@ -282,11 +293,11 @@
         if (r.error) {
           alert(r.error);
           document.getElementById('btnStart').disabled = false;
-          document.getElementById('btnStart').textContent = '\u25B6 START BRUTEFORCE';
+          document.getElementById('btnStart').textContent = '\u25B6 START WALK-FORWARD';
         }
       } catch(e) {
         document.getElementById('btnStart').disabled = false;
-        document.getElementById('btnStart').textContent = '\u25B6 START BRUTEFORCE';
+        document.getElementById('btnStart').textContent = '\u25B6 START WALK-FORWARD';
       }
     }
 

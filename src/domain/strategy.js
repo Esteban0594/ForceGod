@@ -1,249 +1,143 @@
 /**
- * Domain: Strategy templates, generation, mutation, crossover.
- * Zero dependencies — pure domain logic.
+ * Domain: Strategy templates — optimized for Walk-Forward.
+ * Each strategy has ONLY 2-3 optimizable params (rest are fixed).
+ * Rule: max 3 params per strategy to avoid overfitting.
+ *
+ * Features available from feature-builder:
+ *   ema9, ema21, ema50, sma20, rsi14, atr14, adx14,
+ *   macd, macdSignal, macdHist, bbMid, bbUpper, bbLower, bbWidth,
+ *   vwap, momentum10, momentum21, stochK, stochD,
+ *   rMax20, rMin20, roc12, roc21, williamsR14, obv,
+ *   volumeSma20, volumeRatio, emaSlope9, emaSlope21
  */
 
 export const STRATEGY_TEMPLATES = {
   // ==================== TREND FOLLOWING ====================
   ema_cross_rsi: {
-    name: 'EMA Cross + RSI Filter',
+    name: 'EMA Cross + RSI',
     category: 'trend',
+    fixedParams: {},
     params: {
-      fastEma: { type: 'int', min: 9, max: 9 },
+      fastEma: { type: 'int', min: 9, max: 21 },
       slowEma: { type: 'int', min: 21, max: 50 },
-      rsiPeriod: { type: 'int', min: 14, max: 14 },
-      rsiLongThresh: { type: 'float', min: 40, max: 60 },
-      rsiShortThresh: { type: 'float', min: 40, max: 60 },
-      atrPeriod: { type: 'int', min: 14, max: 14 },
-      stopAtrMult: { type: 'float', min: 1.0, max: 3.0 },
-      tpAtrMult: { type: 'float', min: 1.0, max: 5.0 },
+      rsiFilter: { type: 'float', min: 40, max: 55 },
     },
   },
 
   macd_bb_trend: {
-    name: 'MACD + Bollinger Trend',
+    name: 'MACD + BB Trend',
     category: 'trend',
+    fixedParams: {},
     params: {
-      macdFast: { type: 'int', min: 8, max: 20 },
-      macdSlow: { type: 'int', min: 21, max: 50 },
-      macdSignal: { type: 'int', min: 5, max: 15 },
-      bbPeriod: { type: 'int', min: 10, max: 30 },
-      bbStdDev: { type: 'float', min: 1.5, max: 3.0 },
-      atrPeriod: { type: 'int', min: 7, max: 21 },
-      stopAtrMult: { type: 'float', min: 1.0, max: 3.0 },
-      tpAtrMult: { type: 'float', min: 1.0, max: 5.0 },
+      bbEntryFilter: { type: 'float', min: 0.0, max: 0.02 },
+      stopAtrMult: { type: 'float', min: 1.0, max: 4.0 },
+      tpAtrMult: { type: 'float', min: 1.5, max: 6.0 },
     },
   },
 
   adx_trend: {
-    name: 'ADX Trend Following',
+    name: 'ADX Trend',
     category: 'trend',
+    fixedParams: { trailingStopPct: 0.02 },
     params: {
-      adxPeriod: { type: 'int', min: 14, max: 14 },
-      adxThresh: { type: 'float', min: 20, max: 40 },
-      emaPeriod: { type: 'int', min: 21, max: 50 },
-      atrPeriod: { type: 'int', min: 14, max: 14 },
-      stopAtrMult: { type: 'float', min: 1.0, max: 3.0 },
-      tpAtrMult: { type: 'float', min: 1.0, max: 5.0 },
-      trailingStopPct: { type: 'float', min: 0.005, max: 0.03 },
+      adxThresh: { type: 'float', min: 18, max: 35 },
+      emaChoice: { type: 'int', min: 9, max: 50 },
+      atrMult: { type: 'float', min: 1.0, max: 4.0 },
     },
   },
 
   // ==================== MEAN REVERSION ====================
   bb_reversion: {
-    name: 'Bollinger Band Reversion',
+    name: 'BB Reversion',
     category: 'reversion',
+    fixedParams: {},
     params: {
-      bbPeriod: { type: 'int', min: 20, max: 20 },
-      bbStdDev: { type: 'float', min: 2.0, max: 2.0 },
-      rsiPeriod: { type: 'int', min: 14, max: 14 },
       rsiOversold: { type: 'float', min: 20, max: 35 },
       rsiOverbought: { type: 'float', min: 65, max: 80 },
-      atrPeriod: { type: 'int', min: 14, max: 14 },
-      stopAtrMult: { type: 'float', min: 0.5, max: 2.0 },
-      tpAtrMult: { type: 'float', min: 0.5, max: 2.0 },
+      atrStopMult: { type: 'float', min: 1.0, max: 3.0 },
     },
   },
 
   stoch_reversion: {
     name: 'Stochastic Reversion',
     category: 'reversion',
+    fixedParams: {},
     params: {
-      stochKPeriod: { type: 'int', min: 14, max: 14 },
-      stochDPeriod: { type: 'int', min: 3, max: 3 },
       stochOversold: { type: 'float', min: 15, max: 30 },
       stochOverbought: { type: 'float', min: 70, max: 85 },
-      rsiPeriod: { type: 'int', min: 14, max: 14 },
-      atrPeriod: { type: 'int', min: 14, max: 14 },
-      stopAtrMult: { type: 'float', min: 0.5, max: 2.0 },
-      tpAtrMult: { type: 'float', min: 0.5, max: 2.0 },
+      rsiConfirm: { type: 'float', min: 40, max: 60 },
     },
   },
 
   rsi_vwap_reversion: {
-    name: 'RSI + VWAP Reversion',
+    name: 'RSI + VWAP',
     category: 'reversion',
+    fixedParams: {},
     params: {
-      rsiPeriod: { type: 'int', min: 14, max: 14 },
       rsiOversold: { type: 'float', min: 20, max: 35 },
-      rsiOverbought: { type: 'float', min: 65, max: 80 },
-      vwapDevPct: { type: 'float', min: 0.005, max: 0.03 },
-      atrPeriod: { type: 'int', min: 14, max: 14 },
-      stopAtrMult: { type: 'float', min: 0.5, max: 2.0 },
-      tpAtrMult: { type: 'float', min: 0.5, max: 2.0 },
+      vwapDevPct: { type: 'float', min: 0.003, max: 0.02 },
+      atrStopMult: { type: 'float', min: 1.0, max: 3.0 },
     },
   },
 
-  // ==================== VOLATILITY BREAKOUT ====================
+  // ==================== BREAKOUT ====================
   donchian_breakout: {
     name: 'Donchian Breakout',
     category: 'breakout',
+    fixedParams: {},
     params: {
-      donchianPeriod: { type: 'int', min: 20, max: 50 },
-      volumeMult: { type: 'float', min: 1.0, max: 3.0 },
-      rsiPeriod: { type: 'int', min: 14, max: 14 },
-      atrPeriod: { type: 'int', min: 14, max: 14 },
-      stopAtrMult: { type: 'float', min: 1.0, max: 3.0 },
-      tpAtrMult: { type: 'float', min: 1.0, max: 5.0 },
+      rsiMin: { type: 'float', min: 45, max: 55 },
+      volumeMult: { type: 'float', min: 1.2, max: 3.0 },
+      atrMult: { type: 'float', min: 1.0, max: 3.0 },
     },
   },
 
   bb_squeeze: {
-    name: 'Bollinger Squeeze Breakout',
+    name: 'BB Squeeze',
     category: 'breakout',
+    fixedParams: {},
     params: {
-      bbPeriod: { type: 'int', min: 20, max: 20 },
-      bbStdDev: { type: 'float', min: 2.0, max: 2.0 },
       squeezeThresh: { type: 'float', min: 0.02, max: 0.08 },
-      momentumPeriod: { type: 'int', min: 10, max: 21 },
-      atrPeriod: { type: 'int', min: 14, max: 14 },
-      stopAtrMult: { type: 'float', min: 1.0, max: 3.0 },
-      tpAtrMult: { type: 'float', min: 1.0, max: 5.0 },
+      momConfirm: { type: 'float', min: 0, max: 500 },
+      atrMult: { type: 'float', min: 1.0, max: 3.0 },
     },
   },
 
-  // ==================== VOLUME / ORDER FLOW ====================
+  // ==================== VOLUME ====================
   obv_trend: {
-    name: 'OBV Trend + EMA',
+    name: 'OBV Trend',
     category: 'volume',
+    fixedParams: {},
     params: {
-      emaPeriod: { type: 'int', min: 21, max: 50 },
-      obvEmaPeriod: { type: 'int', min: 9, max: 9 },
-      volumeMult: { type: 'float', min: 1.0, max: 3.0 },
-      atrPeriod: { type: 'int', min: 14, max: 14 },
-      stopAtrMult: { type: 'float', min: 1.0, max: 3.0 },
-      tpAtrMult: { type: 'float', min: 1.0, max: 5.0 },
-    },
-  },
-
-  funding_divergence: {
-    name: 'Funding Rate Divergence',
-    category: 'sentiment',
-    params: {
-      fundingThresh: { type: 'float', min: -0.001, max: 0.001 },
-      rsiPeriod: { type: 'int', min: 14, max: 14 },
-      rsiExtreme: { type: 'float', min: 25, max: 40 },
-      atrPeriod: { type: 'int', min: 14, max: 14 },
-      stopAtrMult: { type: 'float', min: 1.0, max: 3.0 },
-      tpAtrMult: { type: 'float', min: 1.0, max: 5.0 },
+      emaChoice: { type: 'int', min: 9, max: 50 },
+      volumeThresh: { type: 'float', min: 1.0, max: 2.0 },
+      atrMult: { type: 'float', min: 1.0, max: 3.0 },
     },
   },
 
   // ==================== MOMENTUM ====================
   momentum_ema: {
-    name: 'Momentum + EMA Trend',
+    name: 'Momentum + EMA',
     category: 'momentum',
+    fixedParams: { trailingStopPct: 0.02 },
     params: {
-      momentumPeriod: { type: 'int', min: 10, max: 21 },
-      momentumThresh: { type: 'float', min: 0, max: 5 },
-      emaPeriod: { type: 'int', min: 21, max: 50 },
-      rsiPeriod: { type: 'int', min: 14, max: 14 },
-      atrPeriod: { type: 'int', min: 14, max: 14 },
-      stopAtrMult: { type: 'float', min: 1.0, max: 3.0 },
-      tpAtrMult: { type: 'float', min: 1.0, max: 5.0 },
-      trailingStopPct: { type: 'float', min: 0.005, max: 0.03 },
+      momChoice: { type: 'int', min: 10, max: 21 },
+      emaChoice: { type: 'int', min: 9, max: 50 },
+      atrMult: { type: 'float', min: 1.0, max: 3.0 },
     },
   },
 
   roc_trend: {
-    name: 'ROC Trend Following',
+    name: 'ROC Trend',
     category: 'momentum',
+    fixedParams: {},
     params: {
-      rocPeriod: { type: 'int', min: 12, max: 21 },
-      rocThresh: { type: 'float', min: 0, max: 5 },
-      emaPeriod: { type: 'int', min: 21, max: 50 },
-      atrPeriod: { type: 'int', min: 14, max: 14 },
-      stopAtrMult: { type: 'float', min: 1.0, max: 3.0 },
-      tpAtrMult: { type: 'float', min: 1.0, max: 5.0 },
-    },
-  },
-
-  // ==================== MARKET PROFILE ====================
-  poc_rejection: {
-    name: 'Point of Control Rejection',
-    category: 'profile',
-    params: {
-      profilePeriod: { type: 'int', min: 20, max: 50 },
-      pocDevPct: { type: 'float', min: 0.005, max: 0.03 },
-      rsiPeriod: { type: 'int', min: 14, max: 14 },
-      rsiOversold: { type: 'float', min: 25, max: 40 },
-      rsiOverbought: { type: 'float', min: 60, max: 75 },
-      atrPeriod: { type: 'int', min: 14, max: 14 },
-      stopAtrMult: { type: 'float', min: 0.5, max: 2.0 },
-      tpAtrMult: { type: 'float', min: 0.5, max: 3.0 },
-    },
-  },
-
-  // ==================== LIQUIDATION / SENTIMENT ====================
-  liquidation_cascade: {
-    name: 'Liquidation Cascade',
-    category: 'sentiment',
-    params: {
-      liqWindowBars: { type: 'int', min: 5, max: 20 },
-      liqThreshMult: { type: 'float', min: 1.0, max: 5.0 },
-      rsiPeriod: { type: 'int', min: 14, max: 14 },
-      atrPeriod: { type: 'int', min: 14, max: 14 },
-      stopAtrMult: { type: 'float', min: 1.0, max: 3.0 },
-      tpAtrMult: { type: 'float', min: 1.0, max: 5.0 },
+      rocChoice: { type: 'int', min: 12, max: 21 },
+      emaChoice: { type: 'int', min: 9, max: 50 },
+      atrMult: { type: 'float', min: 1.0, max: 3.0 },
     },
   },
 };
-
-/**
- * Generate a random strategy from a template.
- */
-export function randomStrategy(templateKey) {
-  const template = STRATEGY_TEMPLATES[templateKey];
-  if (!template) throw new Error(`Template not found: ${templateKey}`);
-  const params = {};
-  for (const [key, spec] of Object.entries(template.params)) {
-    if (spec.type === 'int') {
-      params[key] = Math.floor(Math.random() * (spec.max - spec.min + 1)) + spec.min;
-    } else {
-      params[key] = Math.round((Math.random() * (spec.max - spec.min) + spec.min) * 1000) / 1000;
-    }
-  }
-  return { template: templateKey, name: template.name, params };
-}
-
-/**
- * Generate N unique random strategies for a template.
- */
-export function generateRandomStrategies(templateKey, n) {
-  const out = [];
-  const seen = new Set();
-  let attempts = 0;
-  while (out.length < n && attempts < n * 10) {
-    attempts++;
-    const s = randomStrategy(templateKey);
-    const key = JSON.stringify(s.params);
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push(s);
-    }
-  }
-  return out;
-}
 
 /**
  * Get all template keys.
@@ -260,35 +154,22 @@ export function getTemplate(key) {
 }
 
 /**
- * Genetic mutation: perturb a percentage of parameters.
+ * Merge fixed + optimizable params into full param set.
  */
-export function mutate(strategy, mutationRate, templateParams) {
-  const params = { ...strategy.params };
-  for (const [key, spec] of Object.entries(templateParams)) {
-    if (Math.random() < mutationRate) {
-      if (spec.type === 'int') {
-        const delta = Math.floor(Math.random() * 3) - 1;
-        params[key] = Math.max(spec.min, Math.min(spec.max, params[key] + delta));
-      } else {
-        const delta = (Math.random() - 0.5) * 0.2;
-        params[key] = Math.max(spec.min, Math.min(spec.max,
-          Math.round((params[key] + delta) * 1000) / 1000
-        ));
-      }
-    }
-  }
-  return { ...strategy, params };
+export function mergeParams(templateKey, optimizableParams) {
+  const template = STRATEGY_TEMPLATES[templateKey];
+  if (!template) return optimizableParams;
+  return { ...template.fixedParams, ...optimizableParams };
 }
 
 /**
- * Genetic crossover: combine parameters from two parents.
+ * Map an optimizable EMA period value to the nearest available feature key.
+ * Available: ema9, ema21, ema50
  */
-export function crossover(parentA, parentB, templateParams) {
-  const params = {};
-  for (const key of Object.keys(templateParams)) {
-    params[key] = Math.random() < 0.5 ? parentA.params[key] : parentB.params[key];
-  }
-  return { template: parentA.template, name: parentA.name, params };
+function emaKey(period) {
+  if (period <= 14) return 'ema9';
+  if (period <= 35) return 'ema21';
+  return 'ema50';
 }
 
 /**

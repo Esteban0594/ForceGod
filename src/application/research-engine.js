@@ -4,7 +4,7 @@
  */
 
 import { query, queryOne, queryAll, insertReturning, now } from '../infrastructure/database.js';
-import { optimizer } from './optimizer.js';
+import { walkForwardOptimizer } from './walk-forward-optimizer.js';
 import { runBacktest } from '../domain/backtester.js';
 import { computeMetrics, computeScore } from '../domain/metrics.js';
 import { getTemplateKeys, classifyRegime } from '../domain/strategy.js';
@@ -30,20 +30,22 @@ export class ResearchEngine {
           [symbol, timeframe]
         );
 
-        if ((featureCount?.c || 0) < 100) {
-          logger.warn(`  Skipping ${symbol} ${timeframe}: only ${featureCount?.c || 0} bars`);
+        if ((featureCount?.c || 0) < 600) {
+          logger.warn(`  Skipping ${symbol} ${timeframe}: only ${featureCount?.c || 0} bars (need 600+)`);
           continue;
         }
 
         for (const templateKey of this.templates) {
           try {
-            const results = await optimizer.optimize(templateKey, symbol, timeframe);
+            const results = await walkForwardOptimizer.optimize(templateKey, symbol, timeframe);
             for (const r of results) {
               candidates.push({
                 template: templateKey,
                 params: r.params,
-                metrics: r.metrics,
                 score: r.score,
+                wfEfficiency: r.wfEfficiency,
+                stabilityScore: r.stabilityScore,
+                monteCarlo: r.monteCarlo,
                 symbol,
                 timeframe,
               });
@@ -113,6 +115,12 @@ export class ResearchEngine {
       }))
       .digest('hex').slice(0, 16);
 
+    const metadata = {
+      wfEfficiency: candidate.wfEfficiency,
+      stabilityScore: candidate.stabilityScore,
+      monteCarlo: candidate.monteCarlo,
+    };
+
     await query(
       `INSERT INTO strategies (id, template, symbol, timeframe, params, regime, metrics, score, status)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'candidate')
@@ -126,8 +134,8 @@ export class ResearchEngine {
         candidate.symbol,
         candidate.timeframe,
         JSON.stringify(candidate.params),
-        classifyRegime(candidate.metrics),
-        JSON.stringify(candidate.metrics),
+        'unknown',
+        JSON.stringify(metadata),
         candidate.score,
       ]
     );
