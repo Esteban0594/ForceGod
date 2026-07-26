@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TradGod Research Engine</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    :root{--bg:#0a0e17;--s1:#111827;--s2:#1f2937;--bd:#374151;--tx:#e5e7eb;--dim:#9ca3af;--ac:#3b82f6;--gr:#10b981;--rd:#ef4444;--yl:#f59e0b;--cy:#06b6d4;--pu:#8b5cf6}
+    body{font-family:'JetBrains Mono','Fira Code',monospace;background:var(--bg);color:var(--tx);height:100vh;display:flex;flex-direction:column;overflow:hidden}
+    .topbar{background:linear-gradient(135deg,#111827,#1e1b4b);border-bottom:1px solid var(--bd);padding:10px 20px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
+    .topbar h1{font-size:16px;color:var(--cy);display:flex;align-items:center;gap:8px}
+    .topbar .dot{width:8px;height:8px;border-radius:50%;background:var(--gr);animation:pulse 2s infinite}
+    @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+    .topbar .right{display:flex;align-items:center;gap:14px;font-size:11px;color:var(--dim)}
+    .topbar .badge{padding:3px 8px;border-radius:4px;font-size:10px;font-weight:bold}
+    .badge.ok{background:rgba(16,185,129,.15);color:var(--gr)}
+    .badge.off{background:rgba(239,68,68,.15);color:var(--rd)}
+    .main{display:flex;flex:1;overflow:hidden}
+    .sidebar{width:280px;background:var(--s1);border-right:1px solid var(--bd);display:flex;flex-direction:column;flex-shrink:0;overflow-y:auto}
+    .panel{padding:14px;border-bottom:1px solid var(--bd)}
+    .panel h3{font-size:10px;text-transform:uppercase;color:var(--dim);letter-spacing:1px;margin-bottom:10px}
+    .metric{display:flex;justify-content:space-between;padding:4px 0;font-size:11px}
+    .metric .l{color:var(--dim)}.metric .v{font-weight:bold}
+    .v.gr{color:var(--gr)}.v.rd{color:var(--rd)}.v.yl{color:var(--yl)}.v.cy{color:var(--cy)}
+    .pipe-steps{display:flex;flex-direction:column;gap:6px}
+    .pipe-step{display:flex;align-items:center;gap:8px;font-size:11px;padding:6px 8px;border-radius:4px;background:var(--s2)}
+    .pipe-step.active{background:rgba(59,130,246,.15);border:1px solid var(--ac)}
+    .pipe-step.done{background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3)}
+    .pipe-step .icon{width:18px;text-align:center}
+    .pipe-step .name{flex:1}
+    .pipe-step .pct{color:var(--dim);font-size:10px}
+    .center{flex:1;display:flex;flex-direction:column;overflow:hidden}
+    .controls{padding:12px 20px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--bd);flex-shrink:0;background:var(--s1)}
+    .btn{padding:10px 22px;border:none;border-radius:6px;cursor:pointer;font-family:inherit;font-size:12px;font-weight:bold;text-transform:uppercase;letter-spacing:1px;transition:all .15s}
+    .btn:hover{filter:brightness(1.15);transform:translateY(-1px)}
+    .btn:disabled{opacity:.4;cursor:not-allowed;transform:none}
+    .btn-go{background:var(--gr);color:#fff}
+    .btn-stop{background:var(--rd);color:#fff}
+    .btn-set{background:var(--s2);color:var(--tx);border:1px solid var(--bd)}
+    .progress{flex:1;height:4px;background:var(--s2);border-radius:2px;overflow:hidden}
+    .progress .fill{height:100%;background:linear-gradient(90deg,var(--ac),var(--cy));transition:width .3s;border-radius:2px}
+    .progress-text{font-size:11px;color:var(--dim);min-width:40px;text-align:right}
+    .terminal{flex:1;overflow:hidden;display:flex;flex-direction:column}
+    .term-header{padding:8px 20px;background:var(--s1);border-bottom:1px solid var(--bd);display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
+    .term-header h3{font-size:10px;text-transform:uppercase;color:var(--dim);letter-spacing:1px}
+    .term-body{flex:1;overflow-y:auto;padding:12px 20px;font-size:11px;line-height:1.7;background:#000}
+    .term-body .line{white-space:pre-wrap;word-break:break-all}
+    .term-body .ts{color:#555}
+    .term-body .info{color:var(--cy)}
+    .term-body .warn{color:var(--yl)}
+    .term-body .error{color:var(--rd)}
+    .term-body .highlight{color:var(--gr);font-weight:bold}
+    .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:1000;justify-content:center;align-items:center}
+    .modal-overlay.active{display:flex}
+    .modal{background:var(--s1);border:1px solid var(--bd);border-radius:12px;width:500px;max-height:80vh;overflow-y:auto;padding:24px}
+    .modal h2{color:var(--cy);margin-bottom:16px;font-size:16px}
+    .form-group{margin-bottom:14px}
+    .form-group label{display:block;font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:1px;margin-bottom:5px}
+    .form-group input{width:100%;padding:9px 11px;background:var(--s2);border:1px solid var(--bd);border-radius:6px;color:var(--tx);font-family:inherit;font-size:12px}
+    .form-group input:focus{border-color:var(--ac);outline:none}
+    .form-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <h1><span class="dot"></span> TRADGOD</h1>
+    <div class="right">
+      <span id="apiBadge" class="badge off">NO API KEY</span>
+      <span id="dbBadge" class="badge ok">DB: OK</span>
+      <button class="btn btn-set" style="padding:5px 10px;font-size:14px" onclick="openSettings()">&#9881;</button>
+    </div>
+  </div>
+  <div class="main">
+    <div class="sidebar">
+      <div class="panel">
+        <h3>System</h3>
+        <div class="metric"><span class="l">CPU</span><span class="v" id="cpu">--</span></div>
+        <div class="metric"><span class="l">Memory</span><span class="v" id="mem">--</span></div>
+        <div class="metric"><span class="l">Uptime</span><span class="v" id="upt">--</span></div>
+        <div class="metric"><span class="l">Node</span><span class="v" id="nodeVer">--</span></div>
+      </div>
+      <div class="panel">
+        <h3>Account</h3>
+        <div class="metric"><span class="l">Balance</span><span class="v gr" id="bal">--</span></div>
+        <div class="metric"><span class="l">PnL</span><span class="v" id="pnl">--</span></div>
+        <div class="metric"><span class="l">Trades</span><span class="v" id="trades">0</span></div>
+        <div class="metric"><span class="l">Win/Loss</span><span class="v" id="wl">0/0</span></div>
+      </div>
+      <div class="panel">
+        <h3>Position</h3>
+        <div class="metric"><span class="l">Symbol</span><span class="v" id="posSym">--</span></div>
+        <div class="metric"><span class="l">Side</span><span class="v" id="posSide">--</span></div>
+        <div class="metric"><span class="l">Entry</span><span class="v" id="posEntry">--</span></div>
+      </div>
+      <div class="panel">
+        <h3>Pipeline</h3>
+        <div class="pipe-steps" id="pipeSteps">
+          <div class="pipe-step" id="step-collect"><span class="icon">&#9675;</span><span class="name">Collect</span><span class="pct"></span></div>
+          <div class="pipe-step" id="step-features"><span class="icon">&#9675;</span><span class="name">Features</span><span class="pct"></span></div>
+          <div class="pipe-step" id="step-research"><span class="icon">&#9675;</span><span class="name">Research</span><span class="pct"></span></div>
+          <div class="pipe-step" id="step-validate"><span class="icon">&#9675;</span><span class="name">Validate</span><span class="pct"></span></div>
+          <div class="pipe-step" id="step-trade"><span class="icon">&#9675;</span><span class="name">Trade</span><span class="pct"></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="center">
+      <div class="controls">
+        <button class="btn btn-go" id="btnStart" onclick="startPipeline()">&#9654; START BRUTEFORCE</button>
+        <button class="btn btn-stop" id="btnStop" onclick="stopPipeline()" style="display:none">&#9632; STOP</button>
+        <div class="progress"><div class="fill" id="progressFill" style="width:0%"></div></div>
+        <span class="progress-text" id="progressText">0%</span>
+      </div>
+      <div class="terminal">
+        <div class="term-header">
+          <h3>Live Output</h3>
+          <span style="font-size:10px;color:var(--dim)" id="lineCount">0 lines</span>
+        </div>
+        <div class="term-body" id="termBody"></div>
+      </div>
+    </div>
+  </div>
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal">
+      <h2>&#9881; Settings</h2>
+      <div class="form-group">
+        <label>Bybit API Key</label>
+        <input type="password" id="cfgApiKey" placeholder="Enter API key">
+      </div>
+      <div class="form-group">
+        <label>Bybit API Secret</label>
+        <input type="password" id="cfgApiSecret" placeholder="Enter API secret">
+      </div>
+      <div class="form-group">
+        <label><input type="checkbox" id="cfgTestnet" style="width:auto;margin-right:6px">Testnet (sandbox)</label>
+      </div>
+      <div class="form-group">
+        <label>Symbols (comma-separated)</label>
+        <input type="text" id="cfgSymbols" value="BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT,DOGEUSDT">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Timeframes</label>
+          <input type="text" id="cfgTimeframes" value="1h,4h,1d">
+        </div>
+        <div class="form-group">
+          <label>Lookback Months</label>
+          <input type="number" id="cfgLookback" value="6">
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-set" onclick="closeSettings()">Cancel</button>
+        <button class="btn btn-go" onclick="testAndSave()">Test &amp; Save</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    let es, lineNum = 0;
+    const termBody = document.getElementById('termBody');
+    const PHASES = ['collect','features','research','validate','trade'];
+
+    function connectSSE() {
+      try {
+        es = new EventSource('/api/stream');
+        es.onmessage = e => {
+          try {
+            const d = JSON.parse(e.data);
+            if (d.type === 'terminal') addTermLine(d.entry);
+            else if (d.type === 'trading') handleTrading(d);
+            else if (d.type === 'log') addTermLine(d.entry);
+          } catch {}
+        };
+        es.onerror = () => { setTimeout(connectSSE, 3000); };
+        es.onopen = () => { document.getElementById('dbBadge').textContent = 'DB: OK'; };
+      } catch { setTimeout(connectSSE, 3000); }
+    }
+
+    function handleTrading(d) {
+      if (d.status === 'pipeline_started') {
+        document.getElementById('btnStart').style.display = 'none';
+        document.getElementById('btnStop').style.display = '';
+        resetPipelineUI();
+      } else if (d.status === 'pipeline_complete' || d.status === 'pipeline_error' || d.status === 'stopping') {
+        document.getElementById('btnStart').style.display = '';
+        document.getElementById('btnStop').style.display = 'none';
+        if (d.stats) updateStats(d.stats);
+      } else if (d.balance !== undefined) {
+        document.getElementById('bal').textContent = '$' + Number(d.balance).toFixed(2);
+      } else if (d.trade) {
+        document.getElementById('posSym').textContent = d.trade.symbol;
+        document.getElementById('posSide').textContent = d.trade.side;
+        document.getElementById('posSide').className = 'v ' + (d.trade.side === 'Buy' ? 'gr' : 'rd');
+        document.getElementById('posEntry').textContent = '$' + d.trade.entryPrice;
+      } else if (d.position_closed) {
+        document.getElementById('posSym').textContent = '--';
+        document.getElementById('posSide').textContent = '--';
+        document.getElementById('posEntry').textContent = '--';
+      } else if (d.stats) {
+        updateStats(d.stats);
+      }
+    }
+
+    function updateStats(s) {
+      document.getElementById('trades').textContent = s.totalTrades || 0;
+      document.getElementById('wl').textContent = (s.wins||0) + '/' + (s.losses||0);
+      document.getElementById('pnl').textContent = '$' + (s.totalPnl||0).toFixed(2);
+      document.getElementById('pnl').className = 'v ' + ((s.totalPnl||0) >= 0 ? 'gr' : 'rd');
+    }
+
+    function resetPipelineUI() {
+      PHASES.forEach(p => {
+        const el = document.getElementById('step-' + p);
+        el.className = 'pipe-step';
+        el.querySelector('.icon').innerHTML = '&#9675;';
+        el.querySelector('.pct').textContent = '';
+      });
+      document.getElementById('progressFill').style.width = '0%';
+      document.getElementById('progressText').textContent = '0%';
+      termBody.innerHTML = '';
+      lineNum = 0;
+      document.getElementById('lineCount').textContent = '0 lines';
+    }
+
+    function addTermLine(entry) {
+      if (!entry) return;
+      const line = document.createElement('div');
+      line.className = 'line';
+      const ts = entry.ts ? entry.ts.slice(11,19) : '';
+      const lvl = (entry.level || 'info').toUpperCase();
+      let cls = entry.level || 'info';
+      if (entry.msg && entry.msg.indexOf('\u2713') >= 0) cls = 'highlight';
+      line.innerHTML = '<span class="ts">' + ts + '</span> <span class="' + cls + '">[' + lvl + ']</span> ' + escHtml(entry.msg || '');
+      termBody.appendChild(line);
+      termBody.scrollTop = termBody.scrollHeight;
+      lineNum++;
+      document.getElementById('lineCount').textContent = lineNum + ' lines';
+
+      if (entry.msg) {
+        const msg = entry.msg;
+        if (msg.indexOf('PHASE 1/5') >= 0) setPhase('collect','active');
+        else if (msg.indexOf('PHASE 2/5') >= 0) { setPhase('collect','done'); setPhase('features','active'); }
+        else if (msg.indexOf('PHASE 3/5') >= 0) { setPhase('features','done'); setPhase('research','active'); }
+        else if (msg.indexOf('PHASE 4/5') >= 0) { setPhase('research','done'); setPhase('validate','active'); }
+        else if (msg.indexOf('PHASE 5/5') >= 0) { setPhase('validate','done'); setPhase('trade','active'); }
+        else if (msg.indexOf('PIPELINE COMPLETE') >= 0) { setPhase('trade','done'); setPhase('collect','done'); }
+
+        const pctMatch = msg.match(/\[(\d+)%\]/);
+        if (pctMatch) {
+          const pct = pctMatch[1];
+          document.getElementById('progressFill').style.width = pct + '%';
+          document.getElementById('progressText').textContent = pct + '%';
+          const active = document.querySelector('.pipe-step.active');
+          if (active) active.querySelector('.pct').textContent = pct + '%';
+        }
+      }
+    }
+
+    function setPhase(phase, state) {
+      const el = document.getElementById('step-' + phase);
+      if (!el) return;
+      el.className = 'pipe-step ' + state;
+      if (state === 'done') el.querySelector('.icon').innerHTML = '&#10003;';
+      else if (state === 'active') el.querySelector('.icon').innerHTML = '&#9654;';
+    }
+
+    function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+    async function startPipeline() {
+      document.getElementById('btnStart').disabled = true;
+      document.getElementById('btnStart').textContent = 'STARTING...';
+      const r = await api('/api/trading/start', 'POST', {});
+      if (r.error) {
+        alert(r.error);
+        document.getElementById('btnStart').disabled = false;
+        document.getElementById('btnStart').textContent = '\u25B6 START BRUTEFORCE';
+      }
+    }
+
+    async function stopPipeline() {
+      document.getElementById('btnStop').disabled = true;
+      document.getElementById('btnStop').textContent = 'STOPPING...';
+      await api('/api/trading/stop', 'POST', {});
+    }
+
+    async function api(url, method, body) {
+      method = method || 'GET';
+      const opts = { method: method };
+      if (body) {
+        opts.headers = { 'Content-Type': 'application/json' };
+        opts.body = JSON.stringify(body);
+      }
+      const res = await fetch(url, opts);
+      const text = await res.text();
+      try { return JSON.parse(text); } catch(e) { return { error: text || 'Invalid response' }; }
+    }
+
+    function openSettings() { document.getElementById('settingsModal').classList.add('active'); }
+    function closeSettings() { document.getElementById('settingsModal').classList.remove('active'); }
+
+    async function testAndSave() {
+      const key = document.getElementById('cfgApiKey').value.trim();
+      const secret = document.getElementById('cfgApiSecret').value.trim();
+      const testnet = document.getElementById('cfgTestnet').checked;
+      if (!key || !secret) { alert('Enter API key and secret'); return; }
+
+      const r = await api('/api/config/apikey', 'POST', { apiKey: key, apiSecret: secret, testnet: testnet });
+      if (r.error) { alert('Save failed: ' + r.error); return; }
+
+      const t = await api('/api/config/test-connection', 'POST', {});
+      if (t.connected && t.auth) {
+        document.getElementById('apiBadge').textContent = testnet ? 'TESTNET' : 'MAINNET';
+        document.getElementById('apiBadge').className = 'badge ok';
+        closeSettings();
+        alert('Connected! Wallets: ' + (t.wallets || 0));
+      } else if (t.connected) {
+        alert('Connected but auth failed. Check your API key permissions.');
+      } else {
+        alert('Connection failed: ' + (t.msg || 'unknown error'));
+      }
+    }
+
+    async function refresh() {
+      try {
+        const s = await api('/api/system/status');
+        if (s && s.cpu) {
+          document.getElementById('cpu').textContent = (s.cpu[0]||0).toFixed(2);
+          document.getElementById('mem').textContent = (s.memory.used/1073741824).toFixed(1) + ' GB';
+          document.getElementById('upt').textContent = Math.floor(s.uptime/3600) + 'h';
+          document.getElementById('nodeVer').textContent = s.nodeVersion;
+        }
+        const h = await api('/api/health');
+        if (h && h.status) {
+          document.getElementById('dbBadge').textContent = 'DB: ' + h.status.toUpperCase();
+        }
+        const ts = await api('/api/trading/status');
+        if (ts && ts.running !== undefined) {
+          if (ts.running) {
+            document.getElementById('btnStart').style.display = 'none';
+            document.getElementById('btnStop').style.display = '';
+          }
+          if (ts.stats) updateStats(ts.stats);
+          if (ts.pipeline) {
+            const pi = ts.pipeline;
+            PHASES.forEach(function(p) {
+              const el = document.getElementById('step-' + p);
+              const idx = PHASES.indexOf(p);
+              const curIdx = PHASES.indexOf(pi.phase);
+              if (idx < curIdx) { el.className = 'pipe-step done'; el.querySelector('.icon').innerHTML = '&#10003;'; }
+              else if (idx === curIdx && pi.phase !== 'done') { el.className = 'pipe-step active'; el.querySelector('.icon').innerHTML = '&#9654;'; el.querySelector('.pct').textContent = pi.progress + '%'; }
+            });
+            if (pi.phase === 'done') {
+              document.getElementById('progressFill').style.width = '100%';
+              document.getElementById('progressText').textContent = '100%';
+            }
+          }
+        }
+        const bal = await api('/api/trading/balance');
+        if (bal && bal[0]) {
+          document.getElementById('bal').textContent = '$' + Number(bal[0].totalEquity || 0).toFixed(2);
+        }
+        const pos = await api('/api/trading/positions');
+        if (pos && pos.list && pos.list.length > 0) {
+          const p = pos.list[0];
+          document.getElementById('posSym').textContent = p.symbol || '--';
+          document.getElementById('posSide').textContent = p.side || '--';
+          document.getElementById('posSide').className = 'v ' + (p.side === 'Buy' ? 'gr' : 'rd');
+          document.getElementById('posEntry').textContent = '$' + (p.avgPrice || '--');
+        }
+      } catch(e) {}
+    }
+
+    async function loadConfig() {
+      try {
+        const cfg = await api('/api/config');
+        if (cfg.hasApiKey) {
+          document.getElementById('apiBadge').textContent = cfg.testnet ? 'TESTNET' : 'MAINNET';
+          document.getElementById('apiBadge').className = 'badge ok';
+        }
+        document.getElementById('cfgTestnet').checked = !!cfg.testnet;
+        if (cfg.symbols) document.getElementById('cfgSymbols').value = cfg.symbols.join(',');
+        if (cfg.timeframes) document.getElementById('cfgTimeframes').value = cfg.timeframes.join(',');
+        if (cfg.lookbackMonths) document.getElementById('cfgLookback').value = cfg.lookbackMonths;
+      } catch(e) {}
+    }
+
+    connectSSE();
+    loadConfig();
+    refresh();
+    setInterval(refresh, 5000);
+  </script>
+</body>
+</html>

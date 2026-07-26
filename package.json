@@ -1,0 +1,25 @@
+{
+  "name": "tradgod-research",
+  "version": "2.0.0",
+  "description": "TradGod Quant Research Platform — autonomous strategy discovery and validation",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "migrate": "node src/infrastructure/migrate.js",
+    "collect": "node src/application/collector.js",
+    "research": "node src/application/research-engine.js",
+    "test": "node --test src/**/*.test.js"
+  },
+  "dependencies": {
+    "@fastify/static": "^10.1.2",
+    "fastify": "^5.3.3",
+    "pg": "^8.16.0",
+    "undici": "^6.20.0",
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

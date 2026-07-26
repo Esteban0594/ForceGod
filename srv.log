@@ -1,0 +1,3 @@
+[migrate] OK
+2026-07-25T03:32:57.148Z INFO TradGod Research Engine escuchando en http://0.0.0.0:3000 {}
+2026-07-25T03:32:57.176Z INFO Endpoints: GET / | GET /api/health | POST /api/research/run {}
