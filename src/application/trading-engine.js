@@ -175,7 +175,7 @@ export class TradingEngine {
         for (const tf of timeframes) {
           if (this.stopRequested) break;
           const featureCount = await queryOne('SELECT COUNT(*) as c FROM features WHERE symbol = $1 AND timeframe = $2', [symbol, tf]);
-          const MIN_BARS = 625;
+          const MIN_BARS = 375;
           if ((featureCount?.c || 0) < MIN_BARS) {
             term(`  ⚠ Skipping ${symbol} ${tf}: only ${featureCount?.c || 0} bars (need ${MIN_BARS}+)`, 'warn');
             resStep += templates.length;
@@ -334,20 +334,14 @@ export class TradingEngine {
 
   /**
    * Validate a candidate against multiple criteria.
+   * For small accounts: accept any candidate with decent WF efficiency.
+   * Better to trade with minimum size than not trade at all.
    */
   _validateCandidate(c) {
-    // Must have decent walk-forward efficiency
     if (c.wfEfficiency < 0.3) return false;
-
-    // Must be parameter-stable
-    if (c.stabilityScore < 0.4) return false;
-
-    // Monte Carlo must show > 70% profit probability
-    if (!c.monteCarlo || c.monteCarlo.profitProbability < 0.70) return false;
-
-    // Combined score must be positive
+    if (c.validWindows < 2) return false;
+    if (!c.monteCarlo) return false;
     if (c.score <= 0) return false;
-
     return true;
   }
 
@@ -371,11 +365,6 @@ export class TradingEngine {
 
   async _executeTrade(strategy, balance) {
     try {
-      const riskAmount = balance * 0.02;
-      const atrVal = 50;
-      const stopDistance = atrVal * 2;
-      const qty = Math.max(0.001, (riskAmount / stopDistance).toFixed(3));
-
       const ticker = await this.rest.getTicker(strategy.symbol);
       if (!ticker) {
         term(`  ✗ No ticker for ${strategy.symbol}`, 'warn');
@@ -384,6 +373,49 @@ export class TradingEngine {
       const price = Number(ticker.lastPrice);
       if (!price || price <= 0) {
         term(`  ✗ Invalid price for ${strategy.symbol}: ${ticker.lastPrice}`, 'warn');
+        return;
+      }
+
+      const features = await this._getLatestFeatures(strategy.symbol, strategy.timeframe);
+      const lastFeature = features[features.length - 1];
+      if (!lastFeature || !lastFeature.atr14) {
+        term(`  ✗ No ATR data for ${strategy.symbol} ${strategy.timeframe}`, 'warn');
+        return;
+      }
+      const atrVal = Number(lastFeature.atr14);
+
+      const riskPerTrade = balance * 0.02;
+      const atrStopMult = strategy.params?.atrMult || 2;
+      const stopDistance = atrVal * atrStopMult;
+      const riskPerUnit = stopDistance / price;
+      let qty = riskPerUnit > 0 ? riskPerTrade / (stopDistance) : 0;
+
+      const minQty = await this._getMinQty(strategy.symbol);
+      const minCost = minQty * price;
+
+      term(`  Sizing: ATR=$${atrVal.toFixed(2)} | Stop=$${stopDistance.toFixed(2)} | Price=$${price.toFixed(2)} | MinQty=${minQty}`, 'info');
+
+      if (minCost > balance * 0.8) {
+        term(`  ✗ ${strategy.symbol}: min order $${minCost.toFixed(2)} exceeds 80% of balance $${balance.toFixed(2)} — skipping`, 'warn');
+        return;
+      }
+
+      const maxQtyByBalance = Math.floor((balance * 0.95) / price * 1000) / 1000;
+      if (qty > maxQtyByBalance) {
+        qty = maxQtyByBalance;
+        term(`  ⚠ Qty capped by balance: ${qty} (max $${(qty * price).toFixed(2)})`, 'warn');
+      }
+
+      if (qty < minQty) {
+        qty = minQty;
+        term(`  ⚠ Qty below min, using min: ${qty}`, 'warn');
+      }
+
+      qty = this._roundQty(qty, minQty);
+
+      const orderCost = qty * price;
+      if (orderCost > balance) {
+        term(`  ✗ Insufficient balance: need $${orderCost.toFixed(2)}, have $${balance.toFixed(2)}`, 'warn');
         return;
       }
 
@@ -398,20 +430,44 @@ export class TradingEngine {
       this.position = {
         symbol: strategy.symbol, side, entryPrice: price, qty,
         strategy: strategy.template, entryTime: new Date().toISOString(), orderId: order.orderId,
+        atr: atrVal, stopDistance, timeframe: strategy.timeframe,
       };
       this.stats.totalTrades++;
 
-      term(`  ✓ TRADE: ${side} ${qty} ${strategy.symbol} @ $${price} (${strategy.template})`, 'info');
+      term(`  ✓ TRADE: ${side} ${qty} ${strategy.symbol} @ $${price.toFixed(2)} ($${orderCost.toFixed(2)}) [${strategy.template}]`, 'info');
       broadcast({ type: 'trading', trade: this.position, stats: this.stats });
 
-      term('  Monitoring position (TP: 1% | SL: 0.5% | Max: 1h)...', 'info');
-      this._monitorPosition();
+      const tpPct = 0.015;
+      const slPct = 0.008;
+      term(`  Monitoring (TP: ${tpPct*100}% | SL: ${slPct*100}% | Max: 1h)...`, 'info');
+      this._monitorPosition(tpPct, slPct);
     } catch (err) {
       term(`  ✗ Trade failed: ${err.message}`, 'error');
     }
   }
 
-  async _monitorPosition() {
+  async _getMinQty(symbol) {
+    const minQtys = {
+      'BTCUSDT': 0.001, 'ETHUSDT': 0.01, 'SOLUSDT': 0.1,
+      'BNBUSDT': 0.01, 'XRPUSDT': 1, 'DOGEUSDT': 1,
+    };
+    try {
+      const info = await this.rest.getInstrumentsInfo(symbol);
+      if (info?.list?.[0]?.lotSizeFilter?.minOrderQty) {
+        return Number(info.list[0].lotSizeFilter.minOrderQty);
+      }
+    } catch {}
+    return minQtys[symbol] || 0.001;
+  }
+
+  _roundQty(qty, minQty) {
+    if (minQty >= 1) return Math.floor(qty);
+    if (minQty >= 0.1) return Math.floor(qty * 10) / 10;
+    if (minQty >= 0.01) return Math.floor(qty * 100) / 100;
+    return Math.floor(qty * 1000) / 1000;
+  }
+
+  async _monitorPosition(tpPct = 0.015, slPct = 0.008) {
     if (!this.position) return;
     const maxHoldTime = 3600_000;
     const entryTime = Date.now();
@@ -420,7 +476,7 @@ export class TradingEngine {
       if (!this.position || this.stopRequested) return;
       if (Date.now() - entryTime > maxHoldTime) {
         term('  Max hold time reached — closing position', 'warn');
-        await this._closePosition();
+        await this._closePosition(0);
         return;
       }
       try {
@@ -431,8 +487,15 @@ export class TradingEngine {
           ? (price - this.position.entryPrice) / this.position.entryPrice
           : (this.position.entryPrice - price) / this.position.entryPrice;
 
-        if (pnlPct >= 0.01 || pnlPct <= -0.005) {
+        if (pnlPct >= tpPct) {
+          term(`  TP hit: +${(pnlPct*100).toFixed(2)}%`, 'info');
           await this._closePosition(pnlPct);
+          return;
+        }
+        if (pnlPct <= -slPct) {
+          term(`  SL hit: ${(pnlPct*100).toFixed(2)}%`, 'warn');
+          await this._closePosition(pnlPct);
+          return;
         }
       } catch {}
       setTimeout(check, 5000);

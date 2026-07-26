@@ -213,8 +213,9 @@ function checkEntry(templateKey, params, f, prev) {
       const momVal = params.momChoice === 21 ? f.momentum21 : f.momentum10;
       const emaVal = f[emaKey(params.emaChoice || 21)];
       if (momVal === null || !emaVal) return null;
-      if (momVal > 0 && f.close > emaVal) return { side: 'long' };
-      if (momVal < 0 && f.close < emaVal) return { side: 'short' };
+      const adxOk = f.adx14 !== null && f.adx14 > 18;
+      if (momVal > 0 && f.close > emaVal && adxOk) return { side: 'long' };
+      if (momVal < 0 && f.close < emaVal && adxOk) return { side: 'short' };
       return null;
     }
 
@@ -222,8 +223,11 @@ function checkEntry(templateKey, params, f, prev) {
       const rocVal = params.rocChoice === 21 ? f.roc21 : f.roc12;
       const emaVal = f[emaKey(params.emaChoice || 21)];
       if (rocVal === null || !emaVal) return null;
-      if (rocVal > 0 && f.close > emaVal) return { side: 'long' };
-      if (rocVal < 0 && f.close < emaVal) return { side: 'short' };
+      // Confluence: ROC + EMA + volume + ADX trend strength
+      const adxOk = f.adx14 !== null && f.adx14 > 20;
+      const volOk = f.volumeRatio > 1.0;
+      if (rocVal > 0 && f.close > emaVal && adxOk && volOk) return { side: 'long' };
+      if (rocVal < 0 && f.close < emaVal && adxOk && volOk) return { side: 'short' };
       return null;
     }
 

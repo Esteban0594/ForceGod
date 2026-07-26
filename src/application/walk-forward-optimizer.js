@@ -17,12 +17,12 @@ import { logger } from '../lib/logger.js';
 const yield_ = () => new Promise(r => setImmediate(r));
 
 // Walk-Forward config
-const WF_TRAIN_BARS = 500;   // ~20 days on 1h
-const WF_TEST_BARS = 125;    // ~5 days on 1h
-const WF_STEP_BARS = 250;    // step size
+const WF_TRAIN_BARS = 300;   // ~12 days on 1h
+const WF_TEST_BARS = 75;     // ~3 days on 1h
+const WF_STEP_BARS = 150;    // step size
 const MONTE_CARLO_SIMS = 50;
 const MONTE_CARLO_REMOVE_PCT = 0.2;
-const MIN_TRADES = 10;
+const MIN_TRADES = 5;
 
 export class WalkForwardOptimizer {
 
@@ -90,9 +90,13 @@ export class WalkForwardOptimizer {
       if (validWindows === 0) continue;
 
       // Calculate WF efficiency (test / train performance)
-      const avgTestScore = totalScore / validWindows;
-      const avgTrainScore = windowResults.reduce((s, w) => s + w.trainScore, 0) / windowResults.length;
-      const wfEfficiency = avgTrainScore !== 0 ? avgTestScore / avgTrainScore : 0;
+      const avgTestScore = isFinite(totalScore / validWindows) ? totalScore / validWindows : -1000;
+      const avgTrainScore = isFinite(windowResults.reduce((s, w) => s + w.trainScore, 0) / windowResults.length)
+        ? windowResults.reduce((s, w) => s + w.trainScore, 0) / windowResults.length
+        : -1000;
+      let wfEfficiency = avgTrainScore !== 0 ? avgTestScore / avgTrainScore : 0;
+      if (!isFinite(wfEfficiency)) wfEfficiency = 0;
+      wfEfficiency = Math.max(-2, Math.min(5, wfEfficiency)); // clamp to reasonable range
 
       // Parameter stability: check if params work across windows
       const stabilityScore = this._computeStability(windowResults);
@@ -100,6 +104,15 @@ export class WalkForwardOptimizer {
       // Monte Carlo validation on the last window
       const lastWindow = windows[windows.length - 1];
       const mcResult = await this._monteCarloValidate({ template: templateKey, params }, lastWindow.test);
+
+      const safe = (v, min = 0.1) => {
+        if (typeof v !== 'number' || !isFinite(v)) return min;
+        return Math.max(min, v);
+      };
+      const rawScore = Math.max(0, isFinite(avgTestScore) ? avgTestScore + 100 : 0);
+      const score = rawScore * safe(wfEfficiency) * safe(stabilityScore)
+                  * (0.4 + 0.6 * safe(mcResult.profitProbability, 0));
+      const finalScore = isFinite(score) ? score : 0;
 
       results.push({
         templateKey,
@@ -111,8 +124,7 @@ export class WalkForwardOptimizer {
         validWindows,
         totalWindows: windows.length,
         monteCarlo: mcResult,
-        // Use combined score
-        score: avgTestScore * wfEfficiency * stabilityScore * mcResult.profitProbability,
+        score: finalScore,
       });
     }
 

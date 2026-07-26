@@ -140,8 +140,24 @@ export class BybitRest {
 
   // ==================== PUBLIC ENDPOINTS ====================
 
+  /**
+   * Convert human-readable timeframe to Bybit V5 interval format.
+   * Bybit uses: 1,3,5,15,30,60,120,240,360,720,D,W,M
+   */
+  _toBybitInterval(tf) {
+    const map = {
+      '1m': '1', '3m': '3', '5m': '5', '15m': '15', '30m': '30',
+      '1h': '60', '2h': '120', '4h': '240', '6h': '360', '12h': '720',
+      '1d': 'D', '1w': 'W', '1M': 'M',
+      '60': '60', '120': '120', '240': '240', '360': '360', '720': '720',
+      'D': 'D', 'W': 'W', 'M': 'M',
+    };
+    return map[tf] || tf;
+  }
+
   async getKlines(symbol, interval, limit = 200, startTs = null, endTs = null) {
-    const params = { category: 'linear', symbol, interval, limit };
+    const bybitInterval = this._toBybitInterval(interval);
+    const params = { category: 'linear', symbol, interval: bybitInterval, limit };
     if (startTs) params.start = startTs;
     if (endTs) params.end = endTs;
     const result = await this._get('/v5/market/kline', params);
@@ -165,9 +181,9 @@ export class BybitRest {
     }));
   }
 
-  async getOpenInterest(symbol) {
+  async getOpenInterest(symbol, intervalTime = '1h') {
     const result = await this._get('/v5/market/open-interest', {
-      category: 'linear', symbol, intervalTime: '1h', limit: 200,
+      category: 'linear', symbol, intervalTime, limit: 200,
     });
     const list = (result.list || []).reverse();
     return list.map((item) => ({
@@ -192,6 +208,13 @@ export class BybitRest {
     return result.list?.[0] || null;
   }
 
+  async getInstrumentsInfo(symbol = null) {
+    const params = { category: 'linear' };
+    if (symbol) params.symbol = symbol;
+    const result = await this._get('/v5/market/instruments-info', params);
+    return result;
+  }
+
   // ==================== PRIVATE ENDPOINTS (require API key) ====================
 
   async getWalletBalance(accountType = 'UNIFIED') {
@@ -207,15 +230,15 @@ export class BybitRest {
   }
 
   async getOpenOrders(symbol = null) {
-    const params = { category: 'linear' };
-    if (symbol) params.symbol = symbol;
+    const params = { category: 'linear', settleCoin: 'USDT' };
+    if (symbol) { params.symbol = symbol; delete params.settleCoin; }
     const result = await this._get('/v5/order/realtime', params, true);
     return result.list || [];
   }
 
   async getTradeHistory(symbol = null, limit = 50) {
     const params = { category: 'linear', limit };
-    if (symbol) params.symbol = symbol;
+    if (symbol) { params.symbol = symbol; } else { params.settleCoin = 'USDT'; }
     const result = await this._get('/v5/execution/list', params, true);
     return result.list || [];
   }
