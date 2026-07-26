@@ -286,14 +286,15 @@ export class TradingEngine {
         this.stats.bestScore = best.score;
 
         const wallet = await this.rest.getWalletBalance();
-        const balance = Number(wallet[0]?.totalEquity || 0);
-        term(`  Account balance: $${balance.toFixed(2)}`, 'info');
-        broadcast({ type: 'trading', balance });
+        const totalEquity = Number(wallet[0]?.totalEquity || 0);
+        const availableBalance = Number(wallet[0]?.totalAvailableBalance || totalEquity);
+        term(`  Account: $${totalEquity.toFixed(2)} equity | $${availableBalance.toFixed(2)} available`, 'info');
+        broadcast({ type: 'trading', balance: availableBalance });
 
-        if (balance > 10) {
-          await this._executeTrade(best, balance);
+        if (availableBalance > 5) {
+          await this._executeTrade(best, availableBalance);
         } else {
-          term('  ⚠ Insufficient balance for trading (min $10)', 'warn');
+          term('  ⚠ Insufficient available balance for trading (min $5)', 'warn');
         }
       }
 
@@ -309,21 +310,9 @@ export class TradingEngine {
       broadcast({ type: 'trading', status: 'pipeline_complete', stats: this.stats });
       await this._finish('complete');
 
-      // Auto-restart after 10 seconds if not stopped
-      if (!this.stopRequested) {
-        term('  Auto-restarting in 10 seconds...', 'info');
-        await sleep(10000);
-        if (!this.stopRequested) {
-          term('  Restarting pipeline...', 'info');
-          this.running = true;
-          this.stats = { totalTrades: 0, wins: 0, losses: 0, totalPnl: 0, strategiesTested: 0, bestStrategy: null, bestScore: 0 };
-          broadcast({ type: 'trading', status: 'pipeline_started' });
-          this._runPipeline(opts).catch(err => {
-            term(`Pipeline failed: ${err.message}`, 'error');
-            broadcast({ type: 'trading', status: 'pipeline_error', msg: err.message });
-          });
-        }
-      }
+      // Auto-restart disabled — prevents opening duplicate positions
+      // User must manually restart from dashboard
+      term('  Pipeline complete. Click START to run again.', 'info');
 
     } catch (err) {
       term(`Pipeline error: ${err.message}`, 'error');
@@ -365,6 +354,31 @@ export class TradingEngine {
 
   async _executeTrade(strategy, balance) {
     try {
+      // Close any existing positions first to free margin
+      try {
+        const positions = await this.rest.getPositionInfo();
+        for (const pos of positions) {
+          if (Number(pos.size) > 0 && pos.symbol !== strategy.symbol) {
+            const closeSide = pos.side === 'Buy' ? 'Sell' : 'Buy';
+            await this.rest.placeOrder({
+              symbol: pos.symbol, side: closeSide, orderType: 'Market',
+              qty: pos.size, reduceOnly: true,
+            });
+            term(`  Closed existing ${pos.symbol} ${pos.side} ${pos.size}`, 'info');
+          } else if (Number(pos.size) > 0 && pos.symbol === strategy.symbol && pos.side !== ((strategy.score || 0) > 0 ? 'Buy' : 'Sell')) {
+            const closeSide = pos.side === 'Buy' ? 'Sell' : 'Buy';
+            await this.rest.placeOrder({
+              symbol: pos.symbol, side: closeSide, orderType: 'Market',
+              qty: pos.size, reduceOnly: true,
+            });
+            term(`  Flipped ${pos.symbol} position`, 'info');
+          }
+        }
+        await sleep(1000);
+      } catch (e) {
+        term(`  ⚠ Could not close positions: ${e.message}`, 'warn');
+      }
+
       const ticker = await this.rest.getTicker(strategy.symbol);
       if (!ticker) {
         term(`  ✗ No ticker for ${strategy.symbol}`, 'warn');
@@ -384,26 +398,19 @@ export class TradingEngine {
       }
       const atrVal = Number(lastFeature.atr14);
 
-      const riskPerTrade = balance * 0.02;
-      const atrStopMult = strategy.params?.atrMult || 2;
-      const stopDistance = atrVal * atrStopMult;
-      const riskPerUnit = stopDistance / price;
-      let qty = riskPerUnit > 0 ? riskPerTrade / (stopDistance) : 0;
+      const leverage = 5;
+      const usableBalance = balance * 0.95;
+      const maxPositionUsd = usableBalance * leverage;
+      let qty = maxPositionUsd / price;
 
       const minQty = await this._getMinQty(strategy.symbol);
       const minCost = minQty * price;
 
-      term(`  Sizing: ATR=$${atrVal.toFixed(2)} | Stop=$${stopDistance.toFixed(2)} | Price=$${price.toFixed(2)} | MinQty=${minQty}`, 'info');
+      term(`  Sizing: ATR=$${atrVal.toFixed(4)} | Price=$${price.toFixed(4)} | MinQty=${minQty} | MaxUsd=$${maxPositionUsd.toFixed(2)}`, 'info');
 
-      if (minCost > balance * 0.8) {
-        term(`  ✗ ${strategy.symbol}: min order $${minCost.toFixed(2)} exceeds 80% of balance $${balance.toFixed(2)} — skipping`, 'warn');
+      if (minCost > maxPositionUsd * 0.95) {
+        term(`  ✗ ${strategy.symbol}: min order $${minCost.toFixed(2)} exceeds max position $${maxPositionUsd.toFixed(2)} — skipping`, 'warn');
         return;
-      }
-
-      const maxQtyByBalance = Math.floor((balance * 0.95) / price * 1000) / 1000;
-      if (qty > maxQtyByBalance) {
-        qty = maxQtyByBalance;
-        term(`  ⚠ Qty capped by balance: ${qty} (max $${(qty * price).toFixed(2)})`, 'warn');
       }
 
       if (qty < minQty) {
@@ -414,23 +421,26 @@ export class TradingEngine {
       qty = this._roundQty(qty, minQty);
 
       const orderCost = qty * price;
-      if (orderCost > balance) {
-        term(`  ✗ Insufficient balance: need $${orderCost.toFixed(2)}, have $${balance.toFixed(2)}`, 'warn');
+      if (orderCost / leverage > balance) {
+        term(`  ✗ Insufficient margin: need $${(orderCost/leverage).toFixed(2)}, have $${balance.toFixed(2)}`, 'warn');
         return;
       }
 
       const side = (strategy.score || 0) > 0 ? 'Buy' : 'Sell';
 
-      try { await this.rest.setLeverage(strategy.symbol, 5); } catch {}
+      try { await this.rest.setLeverage(strategy.symbol, leverage); } catch {}
 
       const order = await this.rest.placeOrder({
         symbol: strategy.symbol, side, orderType: 'Market', qty: String(qty),
       });
 
+      const stopDistance = atrVal * 2;
+      const stopPrice = side === 'Buy' ? price - stopDistance : price + stopDistance;
+
       this.position = {
         symbol: strategy.symbol, side, entryPrice: price, qty,
         strategy: strategy.template, entryTime: new Date().toISOString(), orderId: order.orderId,
-        atr: atrVal, stopDistance, timeframe: strategy.timeframe,
+        atr: atrVal, stopDistance, stopPrice, timeframe: strategy.timeframe,
       };
       this.stats.totalTrades++;
 
