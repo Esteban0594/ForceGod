@@ -294,6 +294,11 @@
           alert(r.error);
           document.getElementById('btnStart').disabled = false;
           document.getElementById('btnStart').textContent = '\u25B6 START WALK-FORWARD';
+        } else {
+          document.getElementById('btnStart').style.display = 'none';
+          document.getElementById('btnStop').style.display = '';
+          document.getElementById('btnStop').disabled = false;
+          resetPipelineUI();
         }
       } catch(e) {
         document.getElementById('btnStart').disabled = false;

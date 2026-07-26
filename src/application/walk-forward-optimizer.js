@@ -14,11 +14,13 @@ import { queryAll } from '../infrastructure/database.js';
 import { config } from '../config/index.js';
 import { logger } from '../lib/logger.js';
 
+const yield_ = () => new Promise(r => setImmediate(r));
+
 // Walk-Forward config
 const WF_TRAIN_BARS = 500;   // ~20 days on 1h
 const WF_TEST_BARS = 125;    // ~5 days on 1h
-const WF_STEP_BARS = 125;    // step size
-const MONTE_CARLO_SIMS = 500;
+const WF_STEP_BARS = 250;    // step size
+const MONTE_CARLO_SIMS = 50;
 const MONTE_CARLO_REMOVE_PCT = 0.2;
 const MIN_TRADES = 10;
 
@@ -54,7 +56,10 @@ export class WalkForwardOptimizer {
 
     // For each parameter combination, run across all windows
     const results = [];
+    let comboIdx = 0;
     for (const params of paramGrid) {
+      comboIdx++;
+      if (comboIdx % 5 === 0) await yield_();
       const windowResults = [];
       let totalScore = 0;
       let validWindows = 0;
@@ -94,7 +99,7 @@ export class WalkForwardOptimizer {
 
       // Monte Carlo validation on the last window
       const lastWindow = windows[windows.length - 1];
-      const mcResult = this._monteCarloValidate({ template: templateKey, params }, lastWindow.test);
+      const mcResult = await this._monteCarloValidate({ template: templateKey, params }, lastWindow.test);
 
       results.push({
         templateKey,
@@ -158,7 +163,7 @@ export class WalkForwardOptimizer {
     const grids = {};
     for (const [key, spec] of Object.entries(paramSpecs)) {
       const values = [];
-      const steps = spec.type === 'int' ? Math.min(8, spec.max - spec.min + 1) : 6;
+      const steps = spec.type === 'int' ? Math.min(4, spec.max - spec.min + 1) : 4;
       for (let i = 0; i < steps; i++) {
         if (spec.type === 'int') {
           values.push(spec.min + Math.floor((spec.max - spec.min) * i / (steps - 1)));
@@ -192,7 +197,7 @@ export class WalkForwardOptimizer {
   /**
    * Monte Carlo validation: remove random trades and re-evaluate.
    */
-  _monteCarloValidate(strategy, testFeatures) {
+  async _monteCarloValidate(strategy, testFeatures) {
     const result = runBacktest(strategy, testFeatures);
     const metrics = computeMetrics(result.trades, result.equity);
     if (!metrics || metrics.totalTrades < MIN_TRADES) {
@@ -203,7 +208,7 @@ export class WalkForwardOptimizer {
     let totalScore = 0;
 
     for (let sim = 0; sim < MONTE_CARLO_SIMS; sim++) {
-      // Randomly remove trades
+      if (sim % 10 === 0) await yield_();
       const shuffled = [...result.trades].sort(() => Math.random() - 0.5);
       const keepCount = Math.max(MIN_TRADES, Math.floor(shuffled.length * (1 - MONTE_CARLO_REMOVE_PCT)));
       const subset = shuffled.slice(0, keepCount);
