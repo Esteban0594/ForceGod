@@ -180,10 +180,18 @@
       if (d.status === 'pipeline_started') {
         document.getElementById('btnStart').style.display = 'none';
         document.getElementById('btnStop').style.display = '';
+        document.getElementById('btnStart').disabled = false;
+        document.getElementById('btnStart').textContent = '\u25B6 START BRUTEFORCE';
         resetPipelineUI();
-      } else if (d.status === 'pipeline_complete' || d.status === 'pipeline_error' || d.status === 'stopping') {
+      } else if (d.status === 'pipeline_complete') {
         document.getElementById('btnStart').style.display = '';
         document.getElementById('btnStop').style.display = 'none';
+        document.getElementById('btnStart').disabled = false;
+        if (d.stats) updateStats(d.stats);
+      } else if (d.status === 'pipeline_error' || d.status === 'stopping') {
+        document.getElementById('btnStart').style.display = '';
+        document.getElementById('btnStop').style.display = 'none';
+        document.getElementById('btnStart').disabled = false;
         if (d.stats) updateStats(d.stats);
       } else if (d.balance !== undefined) {
         document.getElementById('bal').textContent = '$' + Number(d.balance).toFixed(2);
@@ -269,9 +277,14 @@
     async function startPipeline() {
       document.getElementById('btnStart').disabled = true;
       document.getElementById('btnStart').textContent = 'STARTING...';
-      const r = await api('/api/trading/start', 'POST', {});
-      if (r.error) {
-        alert(r.error);
+      try {
+        const r = await api('/api/trading/start', 'POST', {});
+        if (r.error) {
+          alert(r.error);
+          document.getElementById('btnStart').disabled = false;
+          document.getElementById('btnStart').textContent = '\u25B6 START BRUTEFORCE';
+        }
+      } catch(e) {
         document.getElementById('btnStart').disabled = false;
         document.getElementById('btnStart').textContent = '\u25B6 START BRUTEFORCE';
       }

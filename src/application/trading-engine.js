@@ -122,7 +122,7 @@ export class TradingEngine {
           } catch (e) {
             term(`    ✗ ${e.message}`, 'warn');
           }
-          await sleep(200);
+          await sleep(100);
         }
         if (this.stopRequested) break;
       }
@@ -213,7 +213,7 @@ export class TradingEngine {
       term('▶ PHASE 4/5: VALIDATING STRATEGIES', 'info');
       const { validator } = await import('./validator.js');
       const validated = [];
-      const validateTotal = Math.min(20, candidates.length);
+      const validateTotal = Math.min(10, candidates.length);
 
       for (let i = 0; i < validateTotal; i++) {
         if (this.stopRequested) break;
@@ -295,6 +295,22 @@ export class TradingEngine {
 
       broadcast({ type: 'trading', status: 'pipeline_complete', stats: this.stats });
       await this._finish('complete');
+
+      // Auto-restart after 5 seconds if not stopped
+      if (!this.stopRequested) {
+        term('  Auto-restarting in 5 seconds...', 'info');
+        await sleep(5000);
+        if (!this.stopRequested) {
+          term('  Restarting pipeline...', 'info');
+          this.running = true;
+          this.stats = { totalTrades: 0, wins: 0, losses: 0, totalPnl: 0, strategiesTested: 0, bestStrategy: null, bestScore: 0 };
+          broadcast({ type: 'trading', status: 'pipeline_started' });
+          this._runPipeline(opts).catch(err => {
+            term(`Pipeline failed: ${err.message}`, 'error');
+            broadcast({ type: 'trading', status: 'pipeline_error', msg: err.message });
+          });
+        }
+      }
 
     } catch (err) {
       term(`Pipeline error: ${err.message}`, 'error');

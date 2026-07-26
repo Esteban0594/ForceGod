@@ -66,7 +66,7 @@ export class Optimizer {
     const paramSpecs = template.params;
 
     let samples = [];
-    for (let i = 0; i < Math.min(20, iterations); i++) {
+    for (let i = 0; i < Math.min(10, iterations); i++) {
       samples.push(randomParams(paramSpecs));
     }
 
