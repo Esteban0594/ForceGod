@@ -322,22 +322,31 @@
 
     async function refresh() {
       try {
-        const s = await api('/api/system/status');
+        const results = await Promise.all([
+          api('/api/system/status'),
+          api('/api/health'),
+          api('/api/trading/status'),
+          api('/api/trading/balance'),
+          api('/api/trading/positions')
+        ]);
+        const s = results[0], h = results[1], ts = results[2], bal = results[3], pos = results[4];
+
         if (s && s.cpu) {
           document.getElementById('cpu').textContent = (s.cpu[0]||0).toFixed(2);
           document.getElementById('mem').textContent = (s.memory.used/1073741824).toFixed(1) + ' GB';
           document.getElementById('upt').textContent = Math.floor(s.uptime/3600) + 'h';
           document.getElementById('nodeVer').textContent = s.nodeVersion;
         }
-        const h = await api('/api/health');
         if (h && h.status) {
           document.getElementById('dbBadge').textContent = 'DB: ' + h.status.toUpperCase();
         }
-        const ts = await api('/api/trading/status');
         if (ts && ts.running !== undefined) {
           if (ts.running) {
             document.getElementById('btnStart').style.display = 'none';
             document.getElementById('btnStop').style.display = '';
+          } else {
+            document.getElementById('btnStart').style.display = '';
+            document.getElementById('btnStop').style.display = 'none';
           }
           if (ts.stats) updateStats(ts.stats);
           if (ts.pipeline) {
@@ -355,11 +364,9 @@
             }
           }
         }
-        const bal = await api('/api/trading/balance');
         if (bal && bal[0]) {
           document.getElementById('bal').textContent = '$' + Number(bal[0].totalEquity || 0).toFixed(2);
         }
-        const pos = await api('/api/trading/positions');
         if (pos && pos.list && pos.list.length > 0) {
           const p = pos.list[0];
           document.getElementById('posSym').textContent = p.symbol || '--';
@@ -384,10 +391,11 @@
       } catch(e) {}
     }
 
-    connectSSE();
-    loadConfig();
-    refresh();
-    setInterval(refresh, 5000);
+    (async function init() {
+      await Promise.all([loadConfig(), refresh()]);
+      connectSSE();
+      setInterval(refresh, 5000);
+    })();
   </script>
 </body>
 </html>
